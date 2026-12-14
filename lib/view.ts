@@ -37,6 +37,8 @@ export function useView(): SubView | null {
 }
 
 let flight: gsap.core.Tween | null = null;
+/** Set once a close has begun (cleared when a page opens again). */
+let closing = false;
 
 /** While a sub-page is open the journey's own HTML fades out (globals.css: body[data-subpage]). */
 function markOpen(open: boolean) {
@@ -46,6 +48,7 @@ function markOpen(open: boolean) {
 
 /** Open a sub-page: fly there (instant for a direct load or reduced motion). */
 export function openView(next: SubView, instant = false) {
+  closing = false;
   flight?.kill();
   view.current = next;
   markOpen(true);
@@ -57,8 +60,18 @@ export function openView(next: SubView, instant = false) {
   flight = gsap.to(view, { t: 1, duration: FLIGHT, ease: "power3.inOut" });
 }
 
+/**
+ * A sub-page went away without its own close (the browser's Back button, a phone's swipe back):
+ * fly back anyway, or the journey would stay hidden and the camera parked in the sub-page space.
+ * Does nothing if this page already closed itself or another page has opened meanwhile.
+ */
+export function closeViewIfOpen(next: SubView, instant = false) {
+  if (!closing && view.current?.kind === next.kind && view.current.id === next.id) closeView(instant);
+}
+
 /** Close: fly back to the journey, exactly where you were. */
 export function closeView(instant = false) {
+  closing = true;
   flight?.kill();
   if (instant) {
     view.t = 0;

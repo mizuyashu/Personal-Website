@@ -12,6 +12,12 @@ import styles from "./RoamHud.module.css";
 
 type Hold = "forward" | "back" | "left" | "right";
 
+/** The walk from the touch pad's buttons held down. */
+function walkFromPad(held: Set<string>) {
+  roam.forward = (held.has("forward") ? 1 : 0) - (held.has("back") ? 1 : 0);
+  roam.turn = (held.has("right") ? 1 : 0) - (held.has("left") ? 1 : 0);
+}
+
 export default function RoamHud() {
   const active = useRoam();
   const reducedMotion = useReducedMotion();
@@ -60,24 +66,34 @@ export default function RoamHud() {
       keys.delete(action);
       apply();
     };
-    // Drag to look (anywhere but on controls).
-    let dragging = false;
+    // Drag to look (anywhere but on controls). Only the finger that started it counts: the other
+    // thumb may be walking on the pad.
+    let dragging: number | null = null;
     let lastX = 0;
     let lastY = 0;
     const onPointerDown = (e: PointerEvent) => {
-      if ((e.target as Element | null)?.closest("button, a, input, [data-roam-ui]")) return;
-      dragging = true;
+      if (dragging !== null || (e.target as Element | null)?.closest("button, a, input, [data-roam-ui]")) return;
+      dragging = e.pointerId;
       lastX = e.clientX;
       lastY = e.clientY;
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (!dragging) return;
+      if (e.pointerId !== dragging) return;
       look(-(e.clientX - lastX) * 0.0045, -(e.clientY - lastY) * 0.0045);
       lastX = e.clientX;
       lastY = e.clientY;
     };
-    const onPointerUp = () => {
-      dragging = false;
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerId === dragging) dragging = null;
+    };
+    // Phones scroll natively (no ScrollSmoother to pause), so a drag to look would also scroll the
+    // page underneath: the journey would move on, and the cathedral can hide behind your back.
+    // While roaming, the page doesn't pan.
+    const root = document.documentElement;
+    const touchAction = root.style.touchAction;
+    root.style.touchAction = "none";
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.cancelable && !(e.target as Element | null)?.closest?.("[data-own-scroll]")) e.preventDefault();
     };
     // Gamepad: left stick walks, right stick looks, B returns.
     let frame = 0;
@@ -111,7 +127,10 @@ export default function RoamHud() {
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
     return () => {
+      root.style.touchAction = touchAction;
+      window.removeEventListener("touchmove", onTouchMove);
       keys.clear();
       cancelAnimationFrame(frame);
       window.removeEventListener("keydown", onDown, true);
@@ -125,7 +144,12 @@ export default function RoamHud() {
 
   if (!active) return null;
 
-  // Touch pad buttons: held down while pressed.
+  // Touch pad buttons: held down while pressed. A cancelled touch (a notification, the system
+  // taking the gesture) also lets go, or you'd keep walking.
+  const release = (dir: Hold) => {
+    held.current.delete(dir);
+    walkFromPad(held.current);
+  };
   const pad = (dir: Hold, label: string) => (
     <button
       type="button"
@@ -135,14 +159,11 @@ export default function RoamHud() {
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         held.current.add(dir);
-        roam.forward = (held.current.has("forward") ? 1 : 0) - (held.current.has("back") ? 1 : 0);
-        roam.turn = (held.current.has("right") ? 1 : 0) - (held.current.has("left") ? 1 : 0);
+        walkFromPad(held.current);
       }}
-      onPointerUp={() => {
-        held.current.delete(dir);
-        roam.forward = (held.current.has("forward") ? 1 : 0) - (held.current.has("back") ? 1 : 0);
-        roam.turn = (held.current.has("right") ? 1 : 0) - (held.current.has("left") ? 1 : 0);
-      }}
+      onPointerUp={() => release(dir)}
+      onPointerCancel={() => release(dir)}
+      onLostPointerCapture={() => release(dir)}
     >
       <span aria-hidden>{{ forward: "▲", back: "▼", left: "◀", right: "▶" }[dir]}</span>
     </button>

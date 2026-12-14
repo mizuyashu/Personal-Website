@@ -136,6 +136,25 @@
   color: var(--gold);
 }
 
+/* Fingers: every row of the two open lists is 44 px tall (app/globals.css). */
+@media (pointer: coarse) {
+  .fieldset,
+  .chapterList {
+    gap: 0;
+  }
+
+  .option,
+  .chapterLink {
+    min-height: 44px;
+  }
+
+  /* (In the middle of the row, the numeral and the title still on one baseline.) */
+  .chapterLink {
+    flex-wrap: wrap;
+    align-content: center;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .compassButton {
     transition: transform 0.4s ease;

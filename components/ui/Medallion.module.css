@@ -94,13 +94,15 @@
   transform: scale(calc(1 + var(--charge) * 0.12));
 }
 
+/* (On a ground of its own: over the pale stone a shadow wasn't enough to read it.) */
 .label {
   margin: 0;
+  padding: 0.2rem 0.8rem;
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
   font-family: var(--font-title);
   font-size: 0.85rem;
   letter-spacing: 0.12em;
   color: var(--ivory);
-  text-shadow: 0 1px 8px var(--ink);
 }
 
 @media (prefers-reduced-motion: no-preference) {

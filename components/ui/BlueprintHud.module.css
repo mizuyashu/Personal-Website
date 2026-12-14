@@ -102,7 +102,11 @@
 }
 
 @media (max-width: 600px) {
-  .plate,
+  .tl,
+  .plate {
+    display: none; /* the FPS meter sits here on phones */
+  }
+
   .readout {
     left: 2.25rem;
   }

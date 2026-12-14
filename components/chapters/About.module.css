@@ -1,8 +1,9 @@
 /* Chapter IV layout: the descent (overlay only) → header → webtoon panels. */
 .about {
-  height: calc(var(--screens) * 100svh);
+  height: calc(var(--screens) * var(--screen));
   display: grid;
-  grid-template-rows: calc(var(--descent-screens) * 100svh) auto 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: calc(var(--descent-screens) * var(--screen)) auto 1fr;
   color: var(--ivory);
 }
 
@@ -15,7 +16,7 @@
   margin: 0;
   font-family: var(--font-title);
   letter-spacing: 0.4em;
-  color: var(--ember);
+  color: color-mix(in srgb, var(--ember), var(--ivory) 35%); /* plain ember is too dark to read on the ash */
 }
 
 .title {
@@ -138,7 +139,7 @@
 
 .strip {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
 }
 
@@ -152,7 +153,7 @@
   }
 
   .strip {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .strip .photo:nth-child(3) {

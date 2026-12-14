@@ -11,9 +11,11 @@ import { journey } from "@/lib/scroll";
 import { view } from "@/lib/view";
 
 const grounds = chapters.map((c) => new Color(palette[c.background]));
-// The void: ink, a touch colder (navy) — no warmth until the kindling.
-const VOID = new Color(palette.ink).lerp(new Color(palette.navy), 0.12);
-const CATHEDRAL = new Color(palette.lavender);
+// The void: the dead of a winter night (docs/vision.md §20), ink gone deep cold blue. No warmth
+// until the kindling.
+const VOID = new Color(palette.ink).lerp(new Color(palette.navy), 0.32);
+// The cathedral's haze: lavender, cold and clear, like winter light (§20).
+const CATHEDRAL = new Color(palette.lavender).lerp(new Color(palette.sky), 0.28).lerp(new Color(palette.ivory), 0.12);
 
 /** Where in each chapter the blend into the next chapter's ground starts. */
 const BLEND_START = [INTRO.fadeOutStart, CORRIDOR.exitStart, 0.92, 0.9, 0.75];

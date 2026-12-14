@@ -1,9 +1,9 @@
 /* Chapter III layout: opening (header) → open sky (constellation overlay) → the record.
    Heights come from lib/dawn.ts so the overlay beats and the HTML line up. */
 .education {
-  height: calc(var(--screens) * 100svh);
+  height: calc(var(--screens) * var(--screen));
   display: grid;
-  grid-template-rows: calc(var(--opening-screens) * 100svh) 1fr calc(var(--record-screens) * 100svh);
+  grid-template-rows: calc(var(--opening-screens) * var(--screen)) 1fr calc(var(--record-screens) * var(--screen));
   color: var(--navy);
   text-align: center;
 }
@@ -17,9 +17,7 @@
   margin: 0;
   font-family: var(--font-title);
   font-size: clamp(1rem, 2vw, 1.25rem);
-  letter-spacing: 0.4em;
-  color: var(--gold);
-  text-shadow: 0 0 8px color-mix(in srgb, var(--navy) 30%, transparent);
+  letter-spacing: 0.4em; /* navy like the title: gold on the bright sky was 1.5:1, hardly there */
 }
 
 .title {
@@ -121,4 +119,18 @@
 .open:focus-visible {
   border-bottom-color: var(--cobalt);
   outline: none;
+}
+
+/* Phones: the link under the year, not squeezed beside it into three lines. */
+@media (max-width: 600px) {
+  .timeline li {
+    grid-template-columns: 5.5rem 1fr;
+    row-gap: 0.35rem;
+  }
+
+  .open {
+    grid-column: 2;
+    justify-self: start;
+    margin-left: 0;
+  }
 }

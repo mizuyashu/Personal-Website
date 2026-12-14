@@ -10,8 +10,8 @@ import rimVert from "@/shaders/rim.vert.glsl";
 import rimFrag from "@/shaders/rim.frag.glsl";
 
 // Dead planets in the void (docs/vision.md §17): a huge one half off the top left, a small one
-// low right with a broken ring. Near-black, seen only by a thin rim of light from the dying sun,
-// which flares faintly with each failed kindling. Lives inside the void's drifting sky group
+// low right with a broken ring. Near-black, frozen worlds (§20), seen only by a thin, cold rim of
+// light from the dead sun, which flares faintly with each failed kindling. Lives inside the void's drifting sky group
 // (Void.tsx). The drifting ruins that used to be here were removed (2026-11-23: the sky felt
 // cluttered, "random blocks"); the void is meant to be sparse.
 
@@ -62,7 +62,7 @@ function lightRim(material: ShaderMaterial, sunView: Vector3, glow: number) {
 export default function VoidRelics({ reducedMotion }: { reducedMotion: boolean }) {
   const root = useRef<Group>(null);
   const ring = useMemo(() => makeRingTexture(), []);
-  const material = useMemo(() => makeRimMaterial(new Color(palette.lavender).lerp(new Color(palette.crimsonViolet), 0.4), 5), []);
+  const material = useMemo(() => makeRimMaterial(new Color(palette.lavender).lerp(new Color(palette.sky), 0.35), 5), []);
   useEffect(
     () => () => {
       ring.dispose();
@@ -93,7 +93,8 @@ export default function VoidRelics({ reducedMotion }: { reducedMotion: boolean }
         </mesh>
         <mesh rotation={[-Math.PI / 2 + 0.25, 0, 0]} scale={2.4}>
           <ringGeometry args={[1.35, 2.2, 96]} />
-          <meshBasicMaterial map={ring} transparent opacity={0.4} color={palette.rose} side={DoubleSide} depthWrite={false} fog={false} />
+          {/* A ring of ice, not dust */}
+          <meshBasicMaterial map={ring} transparent opacity={0.4} color={palette.lavender} side={DoubleSide} depthWrite={false} fog={false} />
         </mesh>
       </group>
     </group>

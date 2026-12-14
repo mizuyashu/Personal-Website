@@ -13,10 +13,19 @@
   --rose: #f2a7b8; /* sparing */
   --teal: #3fb8b0;
 
+  /* The sub-pages' grounds, as the canvas paints them (components/canvas/Backdrop.tsx). */
+  --ground-project: var(--ivory);
+  --ground-year: color-mix(in srgb-linear, var(--sky), var(--ivory) 35%);
+  --ground-about: color-mix(in srgb-linear, var(--ink), var(--crimson-violet) 30%);
+
   /* Font stacks; the variables come from next/font in app/layout.tsx. */
   --font-title: var(--font-cinzel), "Times New Roman", serif;
   --font-body: var(--font-cormorant), Georgia, serif;
   --font-stem: var(--font-jetbrains), ui-monospace, monospace;
+
+  /* One "screen" of the journey: every chapter is so many screens long. Never shorter than 35rem: on a
+     phone held sideways the text needs more room than that, and chapters ran into each other. */
+  --screen: max(100svh, 35rem);
 
   color-scheme: light;
 }
@@ -42,15 +51,60 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* A sub-page opened directly stands on its own ground from the first paint, before any script has
+   run. After that components/canvas/PageGround.tsx keeps the body's colour in step with the page. */
+body:has([data-kind="project"][data-instant="true"]) {
+  background: var(--ground-project);
+}
+
+body:has([data-kind="year"][data-instant="true"]) {
+  background: var(--ground-year);
+}
+
+body:has([data-kind="about"][data-instant="true"]) {
+  background: var(--ground-about);
+}
+
 /* Scroll content sits above the fixed canvas (components/canvas/World). */
 #smooth-wrapper {
   position: relative;
   z-index: 1;
 }
 
+/* Nothing in the chapters may reach past the sides of the screen. One soft halo did, and phones laid
+   the whole page out wider than the screen: the menu was cut off and the compass out of sight
+   (2026-12-14). On <main>: ScrollSmoother writes its own overflow onto the two elements around it. */
+#smooth-content > main {
+  overflow-x: clip;
+}
+
 ::selection {
   background: var(--gold);
   color: var(--ink);
+}
+
+/* A finger needs about 44 px. On touch screens every link and button answers at least that much around
+   its middle, without looking any different (`:where`: any class still wins over this). Controls that
+   sit closer together than that make room themselves, in their own CSS under the same query. */
+@media (pointer: coarse) {
+  :where(a, button) {
+    position: relative;
+  }
+
+  :where(a, button)::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+
+  /* No keyboard, no key hints. */
+  kbd {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -62,6 +116,16 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Without the 3D world (components/canvas/WorldLoader.tsx), the body's own ground shows; hide what
+   only works with the world. */
+body[data-world="none"] {
+  transition: background-color 0.6s ease;
+}
+
+body[data-world="none"] [data-needs-world] {
+  display: none;
 }
 
 /* While a sub-page is open (lib/view.ts sets body[data-subpage]), the journey's own HTML fades

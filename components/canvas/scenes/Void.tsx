@@ -1,12 +1,16 @@
 "use client";
 
-import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
-import { AdditiveBlending, Color, type Group, type Mesh, type ShaderMaterial } from "three";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { AdditiveBlending, Color, Vector2, type Group, type Mesh, type ShaderMaterial, type Texture } from "three";
 import { INTRO, clamp01, kindleAmount, smoothstep } from "@/lib/intro";
 import { palette } from "@/lib/palette";
 import { journey } from "@/lib/scroll";
-import ashVert from "@/shaders/ash.vert.glsl";
+import snowVert from "@/shaders/snow.vert.glsl";
+import snowFrag from "@/shaders/snow.frag.glsl";
+import fullscreenVert from "@/shaders/fullscreen.vert.glsl";
+import frostFrag from "@/shaders/frost.frag.glsl";
+import haloFrag from "@/shaders/halo.frag.glsl";
 import embersVert from "@/shaders/embers.vert.glsl";
 import embersFrag from "@/shaders/embers.frag.glsl";
 import dyingStarVert from "@/shaders/dyingstar.vert.glsl";
@@ -16,19 +20,26 @@ import brokenLinesFrag from "@/shaders/brokenlines.frag.glsl";
 import planeVert from "@/shaders/plane.vert.glsl";
 import eclipseFrag from "@/shaders/eclipse.frag.glsl";
 import glowFrag from "@/shaders/glow.frag.glsl";
+import { view } from "@/lib/view";
 import { seededRandom } from "../layout";
 import OwnStar from "./OwnStar";
 import VoidRelics from "./VoidRelics";
+import { FROST } from "./cold";
+import { makeFrostTexture } from "./textures";
 
 type Props = { lite: boolean; reducedMotion: boolean };
 
-// Chapter I, the void: dying before the radiance (docs/vision.md §17). A dying world held in a
-// cycle of kindling. A huge dying sun hangs low (a black disc in a broken ring of burning, the
-// cracked compass star with one point missing); the sky is full of dying stars in broken
-// constellations, with one empty socket (yours); ash falls in gusts and only a few embers rise.
-// The fire tries to catch three times and dies (KINDLES in lib/intro.ts); the fourth time it
-// catches, rising with the dead sun into the flash, which rekindles it as the compass-star sun.
-// No gold or ivory until the kindling: the colour withheld is the contrast. Follows the camera.
+// Chapter I, the void: dying before the radiance (docs/vision.md §17), in the dead of a winter
+// night (§20, 2026-11-27): so cold that frustration and feeling go to nothing. A huge dead sun
+// hangs low (a black disc, its ring guttering, the cracked compass star with one point missing),
+// a pale ring of ice round it with faint sun dogs; frozen stars in broken constellations, with
+// one empty socket (yours); snow falls, slow and steady; frost grows in from the edges of the
+// screen. The fire tries to catch three times (KINDLES in lib/intro.ts): each try is the only
+// warmth in the cold, pushes the frost back a little, and dies; the fourth time it catches,
+// rising with the dead sun into the flash, which rekindles it as the compass-star sun, and the
+// frost melts away. No gold until the kindling (ivory only in the ice’s glints): the colour
+// withheld is the contrast.
+// Follows the camera.
 
 const ECLIPSE_DISTANCE = 10;
 const ECLIPSE_SIZE = 13;
@@ -127,20 +138,14 @@ function buildSky(dyingCount: number, glintCount: number) {
   };
 }
 
-/** Ash: clumped, not evenly spread (disorder). */
-function buildAsh(count: number) {
+/** Snow: spread through the dark, a few big soft flakes close by, most of it far and fine. */
+function buildSnow(count: number) {
   const random = seededRandom(7);
-  const clumps = Array.from({ length: 9 }, () => [(random() - 0.5) * 22, (random() - 0.5) * 16, -4 - random() * 10]);
   const positions = new Float32Array(count * 3);
   const seeds = new Float32Array(count);
   for (let i = 0; i < count; i++) {
-    if (random() < 0.65) {
-      const [cx, cy, cz] = clumps[Math.floor(random() * clumps.length)];
-      const spread = 0.6 + random() * 2.2;
-      positions.set([cx + (random() - 0.5) * spread * 2, cy + (random() - 0.5) * spread * 3, cz + (random() - 0.5) * spread], i * 3);
-    } else {
-      positions.set([(random() - 0.5) * 24, (random() - 0.5) * 16, -3 - random() * 14], i * 3);
-    }
+    const depth = random();
+    positions.set([(random() - 0.5) * (12 + depth * 20), (random() - 0.5) * 18, -2.6 - depth * 15], i * 3);
     seeds[i] = random();
   }
   return { positions, seeds };
@@ -167,12 +172,45 @@ export default function Void({ lite, reducedMotion }: Props) {
   const glow = useRef<ShaderMaterial>(null);
   const stars = useRef<ShaderMaterial>(null);
   const lines = useRef<ShaderMaterial>(null);
-  const ash = useRef<ShaderMaterial>(null);
+  const snow = useRef<ShaderMaterial>(null);
   const risers = useRef<ShaderMaterial>(null);
+  const haloMesh = useRef<Mesh>(null);
+  const halo = useRef<ShaderMaterial>(null);
+  const frostMesh = useRef<Mesh>(null);
+  const frost = useRef<ShaderMaterial>(null);
 
   const sky = useMemo(() => (lite ? buildSky(10, 110) : buildSky(22, 260)), [lite]);
-  const ashField = useMemo(() => buildAsh(lite ? 200 : 420), [lite]);
-  const riserField = useMemo(() => buildRisers(lite ? 18 : 40), [lite]);
+  const snowField = useMemo(() => buildSnow(lite ? 170 : 380), [lite]);
+  const riserField = useMemo(() => buildRisers(lite ? 12 : 28), [lite]);
+
+  // The frost is drawn at the screen's shape (so the crystals keep their angles): redrawn when
+  // the shape really changes, a moment after a resize settles.
+  const { width, height } = useThree((state) => state.size);
+  const [frostAspect, setFrostAspect] = useState(() => width / Math.max(1, height));
+  useEffect(() => {
+    const next = width / Math.max(1, height);
+    if (Math.abs(next / frostAspect - 1) < 0.04) return;
+    const timer = window.setTimeout(() => setFrostAspect(next), 300);
+    return () => window.clearTimeout(timer);
+  }, [width, height, frostAspect]);
+  // Another thread draws it (textures.ts), so it comes a little later; until then the last one
+  // stays (none at first: the shader then shows only the rime along the edges). Asked for while
+  // rendering, ahead of the cathedral's: the loader waits for this one.
+  const comingFrost = useMemo(() => makeFrostTexture(frostAspect, lite ? 768 : 1280), [frostAspect, lite]);
+  const shownFrost = useRef<Texture | null>(null);
+  useEffect(() => {
+    let wanted = true;
+    comingFrost.then((texture) => {
+      if (!wanted || !frost.current) return;
+      frost.current.uniforms.uFrost.value = texture;
+      shownFrost.current?.dispose();
+      shownFrost.current = texture;
+    });
+    return () => {
+      wanted = false;
+    };
+  }, [comingFrost]);
+  useEffect(() => () => shownFrost.current?.dispose(), []);
 
   const uniforms = useMemo(() => {
     const paleEmber = mix(palette.ember, palette.rose, 0.35);
@@ -184,9 +222,32 @@ export default function Void({ lite, reducedMotion }: Props) {
         uOpacity: { value: 1 },
         // Blacker than the sky around it: a hole.
         uDisc: { value: new Color(palette.ink).multiplyScalar(0.35) },
-        uCorona: { value: paleEmber },
+        // Its ring has gone cold; only a kindling warms it (toward uHot).
+        uCorona: { value: mix(palette.lavender, palette.sky, 0.4).lerp(new Color(palette.ivory), 0.1) },
         uHot: { value: new Color(palette.gold) },
-        uHaze: { value: new Color(palette.crimsonViolet) },
+        // A faint cold haze, kept dark so the ring of ice round it reads.
+        uHaze: { value: mix(palette.navy, palette.lavender, 0.12) },
+      },
+      halo: {
+        uTime: { value: 0 },
+        uOpacity: { value: 1 },
+        uRadius: { value: 0.31 },
+        uFrost: { value: FROST.clone() },
+        // Ice bends the light: the halo's inner edge a breath warmer (rose, sparingly).
+        uInner: { value: mix(palette.rose, palette.lavender, 0.55) },
+      },
+      frost: {
+        uFrost: { value: null as unknown },
+        uGrowth: { value: 0.4 },
+        uMelt: { value: 0 },
+        uOpacity: { value: 1 },
+        uTime: { value: 0 },
+        uResolution: { value: new Vector2(1, 1) },
+        uColor: { value: FROST.clone() },
+        uGlint: { value: new Color(palette.ivory) },
+        uWarm: { value: paleEmber.clone() },
+        uHint: { value: 1 },
+        uHintReach: { value: 0.06 },
       },
       glow: { uOpacity: { value: 0 }, uGold: { value: new Color(palette.ember) }, uIvory: { value: new Color(palette.rose) } },
       stars: {
@@ -194,19 +255,19 @@ export default function Void({ lite, reducedMotion }: Props) {
         uSize: { value: 220 },
         uPixelRatio: { value: 1 },
         uOpacity: { value: 1 },
-        uRing: { value: paleEmber },
+        // Frozen stars: their rings gone pale and cold.
+        uRing: { value: mix(palette.lavender, palette.sky, 0.5) },
         uCold: { value: mix(palette.sky, palette.lavender, 0.5) },
         uDisc: { value: new Color(palette.ink) },
       },
-      lines: { uTime: { value: 0 }, uOpacity: { value: 0.45 }, uColor: { value: mix(palette.crimsonViolet, palette.rose, 0.3) } },
-      ash: {
+      lines: { uTime: { value: 0 }, uOpacity: { value: 0.38 }, uColor: { value: mix(palette.navy, palette.lavender, 0.6).lerp(new Color(palette.sky), 0.15) } },
+      snow: {
         uTime: { value: 0 },
-        uSize: { value: 55 },
+        uSize: { value: 70 },
         uPixelRatio: { value: 1 },
         uOpacity: { value: 0.9 },
-        uEmberShare: { value: 0.05 },
-        uGold: { value: mix(palette.lavender, palette.navy, 0.55) },
-        uEmber: { value: new Color(palette.ember) },
+        uColor: { value: mix(palette.ivory, palette.sky, 0.3).lerp(new Color(palette.lavender), 0.15) },
+        uGlint: { value: new Color(palette.ivory) },
       },
       risers: {
         uTime: { value: 0 },
@@ -223,14 +284,15 @@ export default function Void({ lite, reducedMotion }: Props) {
   useFrame((state, delta) => {
     if (!group.current) return;
     const p = journey.position;
-    const visible = p < INTRO.flashPeak;
+    // Not behind an open sub-page either (one opened directly has no journey: p stays 0).
+    const visible = p < INTRO.flashPeak && view.t < 1;
     group.current.visible = visible;
     if (!visible) return;
     group.current.position.z = state.camera.position.z;
 
     const time = reducedMotion ? 4 : (stars.current?.uniforms.uTime.value ?? 0) + delta;
     const pixelRatio = state.gl.getPixelRatio();
-    for (const material of [stars.current, lines.current, ash.current, risers.current]) {
+    for (const material of [stars.current, lines.current, snow.current, risers.current, halo.current, frost.current]) {
       if (!material) continue;
       material.uniforms.uTime.value = time;
       if (material.uniforms.uPixelRatio) material.uniforms.uPixelRatio.value = pixelRatio;
@@ -247,6 +309,28 @@ export default function Void({ lite, reducedMotion }: Props) {
       eclipse.current.uniforms.uKindle.value = kindle + burst;
       eclipse.current.uniforms.uLife.value = 0.15 + rise * 0.85;
       eclipseMesh.current.position.y = -2.6 + rise * 2.6;
+    }
+    // The ring of ice round it: it stands while the sun is dead and fades as the fire catches.
+    if (halo.current && haloMesh.current) {
+      haloMesh.current.position.y = -2.6 + rise * 2.6;
+      halo.current.uniforms.uOpacity.value = (1 - rise) * (1 - kindle * 0.6);
+    }
+    // The frost on the screen: it creeps in as you go deeper into the night; each kindling
+    // pushes it back and it freezes in again; the one that catches melts it away. Reduced
+    // motion: it holds still at a middle depth, and only melts as the fire catches.
+    // It lies on the screen wherever the camera is, so it clears as you fly to a sub-page (one
+    // opened directly has no journey behind it: the position stays 0, in the void).
+    if (frost.current && frostMesh.current) {
+      const u = frost.current.uniforms;
+      u.uOpacity.value = clamp01(1 - view.t * 4);
+      frostMesh.current.visible = u.uOpacity.value > 0;
+      u.uGrowth.value = (reducedMotion ? 0.6 : 0.24 + 0.6 * smoothstep(0, 0.28, p)) * (1 - rise);
+      u.uMelt.value = reducedMotion ? 0 : clamp01(kindle / 0.75);
+      (u.uResolution.value as Vector2).set(state.size.width * pixelRatio, state.size.height * pixelRatio);
+      // The word "Scroll" (components/chapters/ScrollHint.tsx) keeps the glass clear round it, and
+      // it freezes over once you set off.
+      u.uHint.value = 1 - smoothstep(0.01, 0.06, p);
+      u.uHintReach.value = 85 / state.size.width;
     }
     // The light inside it: a faint ember that swells with each try, then becomes the flash.
     if (glowMesh.current && glow.current) {
@@ -301,13 +385,13 @@ export default function Void({ lite, reducedMotion }: Props) {
             joined to its constellation after the ending. */}
         <OwnStar socket={sky.socket} from={sky.socketFrom} reducedMotion={reducedMotion} />
 
-        {/* Falling ash, and the few embers that still rise */}
-        <points key={`ash-${lite}`} frustumCulled={false}>
+        {/* Falling snow, and the few embers that still rise */}
+        <points key={`snow-${lite}`} frustumCulled={false}>
           <bufferGeometry>
-            <bufferAttribute attach="attributes-position" args={[ashField.positions, 3]} />
-            <bufferAttribute attach="attributes-aSeed" args={[ashField.seeds, 1]} />
+            <bufferAttribute attach="attributes-position" args={[snowField.positions, 3]} />
+            <bufferAttribute attach="attributes-aSeed" args={[snowField.seeds, 1]} />
           </bufferGeometry>
-          <shaderMaterial ref={ash} vertexShader={ashVert} fragmentShader={embersFrag} uniforms={uniforms.ash} transparent depthWrite={false} />
+          <shaderMaterial ref={snow} vertexShader={snowVert} fragmentShader={snowFrag} uniforms={uniforms.snow} transparent depthWrite={false} />
         </points>
         <points key={`risers-${lite}`} frustumCulled={false}>
           <bufferGeometry>
@@ -318,6 +402,11 @@ export default function Void({ lite, reducedMotion }: Props) {
         </points>
       </group>
 
+      {/* The ring of ice round the dead sun, behind it */}
+      <mesh ref={haloMesh} position={[0, -2.6, -ECLIPSE_DISTANCE - 0.05]} renderOrder={0}>
+        <planeGeometry args={[ECLIPSE_SIZE * 1.45, ECLIPSE_SIZE * 1.45]} />
+        <shaderMaterial ref={halo} vertexShader={planeVert} fragmentShader={haloFrag} uniforms={uniforms.halo} transparent depthWrite={false} blending={AdditiveBlending} fog={false} />
+      </mesh>
       {/* The dying sun, low in the frame, and the light trying to catch inside it */}
       <mesh ref={eclipseMesh} position={[0, -2.6, -ECLIPSE_DISTANCE]} renderOrder={1}>
         <planeGeometry args={[ECLIPSE_SIZE, ECLIPSE_SIZE]} />
@@ -326,6 +415,11 @@ export default function Void({ lite, reducedMotion }: Props) {
       <mesh ref={glowMesh} position={[0, -2.6, -ECLIPSE_DISTANCE + 0.1]} renderOrder={2}>
         <planeGeometry args={[1, 1]} />
         <shaderMaterial ref={glow} vertexShader={planeVert} fragmentShader={glowFrag} uniforms={uniforms.glow} transparent depthWrite={false} blending={AdditiveBlending} fog={false} />
+      </mesh>
+      {/* Frost on the screen itself, in front of everything in the void */}
+      <mesh ref={frostMesh} renderOrder={20} frustumCulled={false}>
+        <planeGeometry args={[1, 1]} />
+        <shaderMaterial ref={frost} vertexShader={fullscreenVert} fragmentShader={frostFrag} uniforms={uniforms.frost} transparent depthTest={false} depthWrite={false} fog={false} />
       </mesh>
     </group>
   );

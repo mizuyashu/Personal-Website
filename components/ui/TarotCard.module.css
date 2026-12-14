@@ -42,6 +42,11 @@
   height: 100%;
 }
 
+.numeral,
+.status {
+  color: oklch(from var(--card-frame) min(l, 0.53) c h); /* the frame's colour, dark enough to read: gold is 1.5:1 on ivory */
+}
+
 .numeral {
   position: relative;
   font-family: var(--font-title);
@@ -80,7 +85,7 @@
 .status {
   margin-top: 0.6rem;
   padding: 0.15rem 0.5rem;
-  border: 1px solid currentColor;
+  border: 1px solid var(--card-frame);
   font-family: var(--font-stem);
   font-size: 0.55rem;
   letter-spacing: 0.15em;

@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import JsonLd from "@/components/JsonLd";
 import Chapter from "@/components/chapters/Chapter";
 import About from "@/components/chapters/About";
 import Constellation from "@/components/chapters/Constellation";
@@ -18,6 +20,10 @@ import Loader from "@/components/ui/Loader";
 import Medallion from "@/components/ui/Medallion";
 import RoamHud from "@/components/ui/RoamHud";
 import { chapters } from "@/content/chapters";
+import { homeJsonLd } from "@/lib/seo";
+
+// One address for the journey, whatever follows it (a sub-page's Back link adds ?from=).
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 // The whole journey (the one fixed canvas lives in app/layout.tsx): chapter overlays that sit under the scroll
 // content (blueprint HUD), the chapters in order, fixed overlays on top (intro name mark +
@@ -26,6 +32,7 @@ export default function Home() {
   return (
     // data-journey: everything here fades out while a sub-page is open (globals.css).
     <div data-journey>
+      <JsonLd data={homeJsonLd()} />
       <BlueprintHud />
       <Journey>
         <main>

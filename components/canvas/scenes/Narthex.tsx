@@ -3,20 +3,22 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Instance, Instances } from "@react-three/drei";
-import { AdditiveBlending, Color, DoubleSide, MeshStandardMaterial, type Group, type PointLight, type ShaderMaterial } from "three";
+import { AdditiveBlending, Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, type Group, type PointLight, type ShaderMaterial } from "three";
 import { palette } from "@/lib/palette";
 import { journey } from "@/lib/scroll";
 import planeVert from "@/shaders/plane.vert.glsl";
 import shaftFrag from "@/shaders/shaft.frag.glsl";
 import glowFrag from "@/shaders/glow.frag.glsl";
 import { CATHEDRAL_START, FLOOR_Y, NARTHEX } from "../layout";
-import { makeReliefTexture } from "./textures";
+import { COLD_LIGHT, COLD_STONE, FROST, coldWall } from "./cold";
+import { makeFrostGlassTexture, makeReliefTexture, makeRisingFrostTexture } from "./textures";
 
 // The narthex (chapter II): the long passage in front of the nave that you walk along before
 // rounding the corner to the left into the nave. A ribbed barrel vault on pilasters, a bay every
 // few units; tall arched windows down the back wall, each throwing a shaft of light that lands
 // as a pool on the floor; a blind arcade of dark niches under a carved frieze on the front wall;
-// a great round window at the end you walk toward. Generated geometry only.
+// a great round window at the end you walk toward. Generated geometry only. Frozen (docs/vision.md
+// §20): cold light through frosted panes, rime in the floor's joints, cold marble.
 
 const { left: L, right: R, front: F, back: B, spring: SPRING, bay: BAY } = NARTHEX;
 const WIDTH = B - F;
@@ -44,18 +46,22 @@ export default function Narthex({ lite, reducedMotion }: { lite: boolean; reduce
     const relief = makeReliefTexture();
     relief.repeat.set((OPENING_X - L) / 6, 1);
     return {
-      wall: new MeshStandardMaterial({ color: new Color(palette.ivory).lerp(new Color(palette.lavender), 0.14), roughness: 0.85, side: DoubleSide }),
-      stone: new MeshStandardMaterial({ color: palette.ivory, roughness: 0.7, metalness: 0.02 }),
+      // The long walls, frost creeping up them from the floor.
+      frostWall: new MeshStandardMaterial({ color: coldWall(0.14), roughness: 0.85, side: DoubleSide, emissive: FROST, emissiveIntensity: 0.55, emissiveMap: makeRisingFrostTexture((R - L) / 4.5) }),
+      wall: new MeshStandardMaterial({ color: coldWall(0.14), roughness: 0.85, side: DoubleSide }),
+      stone: new MeshStandardMaterial({ color: COLD_STONE, roughness: 0.7, metalness: 0.02 }),
       niche: new MeshStandardMaterial({ color: new Color(palette.lavender).lerp(new Color(palette.navy), 0.55), roughness: 0.95 }),
       gold: new MeshStandardMaterial({ color: palette.gold, roughness: 0.35, metalness: 0.35, emissive: new Color(palette.gold), emissiveIntensity: 0.18 }),
       relief: new MeshStandardMaterial({ map: relief, roughness: 0.8 }),
-      window: new MeshStandardMaterial({ color: palette.ivory, emissive: new Color(palette.ivory), emissiveIntensity: 1, toneMapped: false, side: DoubleSide }),
+      // Frosted glass, lit from outside by cold daylight (unlit: it is the light).
+      window: new MeshBasicMaterial({ map: makeFrostGlassTexture(), toneMapped: false, side: DoubleSide }),
     };
   }, []);
   useEffect(
     () => () =>
       Object.values(materials).forEach((m) => {
         m.map?.dispose();
+        if (m instanceof MeshStandardMaterial) m.emissiveMap?.dispose();
         m.dispose();
       }),
     [materials],
@@ -63,8 +69,9 @@ export default function Narthex({ lite, reducedMotion }: { lite: boolean; reduce
 
   const uniforms = useMemo(
     () => ({
-      shafts: WINDOWS.map(() => ({ uTime: { value: 0 }, uOpacity: { value: 0.13 }, uColor: { value: new Color(palette.ivory) } })),
-      pool: { uOpacity: { value: 0.55 }, uGold: { value: new Color(palette.gold) }, uIvory: { value: new Color(palette.ivory) } },
+      shafts: WINDOWS.map(() => ({ uTime: { value: 0 }, uOpacity: { value: 0.13 }, uColor: { value: COLD_LIGHT.clone() } })),
+      // Pools of cold light on the floor.
+      pool: { uOpacity: { value: 0.5 }, uGold: { value: FROST.clone() }, uIvory: { value: new Color(palette.ivory) } },
     }),
     [],
   );
@@ -94,10 +101,10 @@ export default function Narthex({ lite, reducedMotion }: { lite: boolean; reduce
     <>
     <group ref={group} visible={false}>
       {/* Walls: back (windows), front (blind arcade, up to the nave opening), the two ends */}
-      <mesh position={[(L + R) / 2, (SPRING + FLOOR_Y) / 2, B]} material={materials.wall}>
+      <mesh position={[(L + R) / 2, (SPRING + FLOOR_Y) / 2, B]} material={materials.frostWall}>
         <planeGeometry args={[R - L, lowerWall]} />
       </mesh>
-      <mesh position={[(L + OPENING_X) / 2, (SPRING + FLOOR_Y) / 2, F]} material={materials.wall}>
+      <mesh position={[(L + OPENING_X) / 2, (SPRING + FLOOR_Y) / 2, F]} material={materials.frostWall}>
         <planeGeometry args={[OPENING_X - L, lowerWall]} />
       </mesh>
       {[L, R].map((x) => (
@@ -218,8 +225,8 @@ export default function Narthex({ lite, reducedMotion }: { lite: boolean; reduce
       {/* Outside the group: dimmed, never hidden (see the note at the top of the file). */}
       {!lite && (
         <>
-          <pointLight ref={lampA} position={[-19, 3, 0.6]} color={palette.ivory} intensity={0} distance={14} decay={2} />
-          <pointLight ref={lampB} position={[-7, 3, 0.6]} color={palette.ivory} intensity={0} distance={14} decay={2} />
+          <pointLight ref={lampA} position={[-19, 3, 0.6]} color={COLD_LIGHT} intensity={0} distance={14} decay={2} />
+          <pointLight ref={lampB} position={[-7, 3, 0.6]} color={COLD_LIGHT} intensity={0} distance={14} decay={2} />
         </>
       )}
     </>

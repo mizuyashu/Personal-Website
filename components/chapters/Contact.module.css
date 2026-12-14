@@ -1,6 +1,6 @@
 /* Chapter V: header, then the links around the fire; the rest belongs to the ending overlay. */
 .contact {
-  height: calc(var(--screens) * 100svh);
+  height: calc(var(--screens) * var(--screen));
   color: var(--ivory);
   text-align: center;
 }

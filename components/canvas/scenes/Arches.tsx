@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Instance, Instances } from "@react-three/drei";
-import { AdditiveBlending, CanvasTexture, Color, DoubleSide, MeshStandardMaterial, SRGBColorSpace, type Group, type HemisphereLight, type PointLight, type ShaderMaterial } from "three";
+import { AdditiveBlending, CanvasTexture, Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace, type Group, type HemisphereLight, type PointLight, type ShaderMaterial } from "three";
 import { chapters } from "@/content/chapters";
 import { palette } from "@/lib/palette";
 import { journey } from "@/lib/scroll";
@@ -27,14 +27,17 @@ import {
   VAULT_Y,
   seededRandom,
 } from "../layout";
-import { makeFloorTexture, makeMoteMaterialMap } from "./textures";
+import { COLD_LIGHT, COLD_STONE, FROST, ICE_GLINT, coldWall } from "./cold";
+import { makeFloorTexture, makeFrostGlassTexture, makeMoteMaterialMap, makeRisingFrostTexture } from "./textures";
 
 // Chapter II opening: the cathedral. You come along the narthex and round the corner (left)
 // into a tall nave (fluted colonnade, ribbed barrel vault, aisles with tall windows, inlaid
 // marble floor) with four portal arches marking chapters II–V. It opens into the rotunda
 // (Rotunda.tsx: the great lift, the gallery, the throne), and above the rotunda the lantern
 // tower rises to the skylight (Blueprint.tsx). All geometry is generated; the tower walls are
-// one self-lit shader.
+// one self-lit shader. Frozen (docs/vision.md §20: the cold is calm, clear thought): cold light
+// through frosted windows, rime on the tower's ledges and hoarfrost on its stone, diamond dust in
+// the air; gold stays for the trim and the numerals.
 
 /** The nave starts here; in front of it runs the narthex (the passage you come along). */
 const HALL_START_Z = -3;
@@ -43,6 +46,8 @@ const AISLE_X = 6.8;
 const NAVE_END_Z = CROSSING_Z + Math.sqrt(ROTUNDA_R ** 2 - NAVE_HALF ** 2);
 const AISLE_END_Z = CROSSING_Z + Math.sqrt(ROTUNDA_R ** 2 - AISLE_X ** 2);
 const STOREY = 8;
+/** The cold lavender bounce from the floor (one object: a new one each render would rebuild the light). */
+const BOUNCE = new Color(palette.lavender).lerp(new Color(palette.navy), 0.3);
 
 // PORTAL_Z (chapters II–V), PORTAL_RADIUS and the colonnade live in layout.ts (free roam walks round them).
 const PORTAL_SPRING = FLOOR_Y + 3.6;
@@ -115,15 +120,19 @@ export default function Arches({ lite, reducedMotion }: Props) {
     const floorMap = makeFloorTexture();
     floorMap.repeat.set((AISLE_X - NARTHEX.left) / 1.75, (NARTHEX.back - AISLE_END_Z) / 1.75);
     return {
-      stone: new MeshStandardMaterial({ color: palette.ivory, roughness: 0.7, metalness: 0.02 }),
+      // The aisles' outer walls, frost creeping up them from the floor.
+      frostWall: new MeshStandardMaterial({ color: coldWall(0.12), roughness: 0.85, side: DoubleSide, emissive: FROST, emissiveIntensity: 0.55, emissiveMap: makeRisingFrostTexture((HALL_START_Z - AISLE_END_Z) / 4.5) }),
+      stone: new MeshStandardMaterial({ color: COLD_STONE, roughness: 0.7, metalness: 0.02 }),
       // Faceted shading reads as fluting on the columns.
-      fluted: new MeshStandardMaterial({ color: palette.ivory, roughness: 0.6, metalness: 0.02, flatShading: true }),
-      vault: new MeshStandardMaterial({ color: new Color(palette.ivory).lerp(new Color(palette.lavender), 0.25), roughness: 0.8, side: DoubleSide }),
-      wall: new MeshStandardMaterial({ color: new Color(palette.ivory).lerp(new Color(palette.lavender), 0.12), roughness: 0.85, side: DoubleSide }),
+      // Frost climbs the lower shafts, glowing faintly where they're in shade.
+      fluted: new MeshStandardMaterial({ color: COLD_STONE, roughness: 0.6, metalness: 0.02, flatShading: true, emissive: FROST, emissiveIntensity: 0.5, emissiveMap: makeRisingFrostTexture(1.5) }),
+      vault: new MeshStandardMaterial({ color: coldWall(0.25), roughness: 0.8, side: DoubleSide }),
+      wall: new MeshStandardMaterial({ color: coldWall(0.12), roughness: 0.85, side: DoubleSide }),
       gold: new MeshStandardMaterial({ color: palette.gold, roughness: 0.35, metalness: 0.35, emissive: new Color(palette.gold), emissiveIntensity: 0.18 }),
       floor: new MeshStandardMaterial({ map: floorMap, roughness: 0.35, metalness: 0.08 }),
       mote: makeMoteMaterialMap(),
-      window: new MeshStandardMaterial({ color: palette.ivory, emissive: new Color(palette.ivory), emissiveIntensity: 1, toneMapped: false }),
+      // Frosted glass, lit from outside by cold daylight (unlit: it is the light).
+      window: new MeshBasicMaterial({ map: makeFrostGlassTexture(), toneMapped: false }),
     };
   }, []);
   useEffect(
@@ -131,6 +140,7 @@ export default function Arches({ lite, reducedMotion }: Props) {
       Object.values(materials).forEach((m) => {
         if (m instanceof CanvasTexture) return m.dispose();
         m.map?.dispose();
+        if (m instanceof MeshStandardMaterial) m.emissiveMap?.dispose();
         m.dispose();
       });
     },
@@ -142,10 +152,13 @@ export default function Arches({ lite, reducedMotion }: Props) {
       uBottom: { value: ROTUNDA_TOP },
       uTop: { value: SKYLIGHT_Y },
       uStorey: { value: STOREY },
-      uStone: { value: new Color(palette.ivory) },
-      uShade: { value: new Color(palette.lavender).lerp(new Color(palette.navy), 0.45) },
+      uStone: { value: COLD_STONE.clone() },
+      uShade: { value: new Color(palette.lavender).lerp(new Color(palette.navy), 0.45).lerp(new Color(palette.sky), 0.15) },
       uGold: { value: new Color(palette.gold) },
       uLight: { value: new Color(palette.ivory) },
+      // Cold light in the tower's windows (ivory toward the sky) and the frost on its stone.
+      uCold: { value: COLD_LIGHT.clone() },
+      uFrost: { value: FROST.clone() },
     }),
     [],
   );
@@ -156,22 +169,27 @@ export default function Arches({ lite, reducedMotion }: Props) {
       [...SHAFTS, 0, 1].map((_, i) => ({
         uTime: { value: 0 },
         uOpacity: { value: i < SHAFTS.length ? 0.3 : 0.4 },
-        uColor: { value: new Color(palette.ivory) },
+        uColor: { value: COLD_LIGHT.clone() },
       })),
     [],
   );
 
-  // Gold motes hanging in the tower: they stream past as the lift surges.
+  // Diamond dust hanging in the tower (ice glinting in the cold air), a few gold motes among it:
+  // they stream past as the lift surges.
   const moteCount = lite ? 220 : 700;
   const motes = useMemo(() => {
     const random = seededRandom(303);
     const array = new Float32Array(moteCount * 3);
+    const colours = new Float32Array(moteCount * 3);
+    const gold = new Color(palette.gold);
     for (let i = 0; i < moteCount; i++) {
       array[i * 3] = (random() - 0.5) * (NAVE_HALF * 2 - 0.6);
       array[i * 3 + 1] = ROTUNDA_TOP + random() * (SKYLIGHT_Y - ROTUNDA_TOP - 1);
       array[i * 3 + 2] = CROSSING_Z + (random() - 0.5) * (NAVE_HALF * 2 - 0.6);
+      const c = random() < 0.22 ? gold : ICE_GLINT;
+      colours.set([c.r, c.g, c.b], i * 3);
     }
-    return array;
+    return { positions: array, colours };
   }, [moteCount]);
 
   useFrame((_, delta) => {
@@ -243,7 +261,7 @@ export default function Arches({ lite, reducedMotion }: Props) {
       {/* Aisles: outer walls with tall windows, flat aisle ceilings */}
       {[-1, 1].map((side) => (
         <group key={side}>
-          <mesh position={[side * AISLE_X, (VAULT_Y + FLOOR_Y) / 2, (HALL_START_Z + AISLE_END_Z) / 2]} rotation={[0, -side * (Math.PI / 2), 0]} material={materials.wall}>
+          <mesh position={[side * AISLE_X, (VAULT_Y + FLOOR_Y) / 2, (HALL_START_Z + AISLE_END_Z) / 2]} rotation={[0, -side * (Math.PI / 2), 0]} material={materials.frostWall}>
             <planeGeometry args={[aisleLength, VAULT_Y - FLOOR_Y]} />
           </mesh>
           <mesh position={[side * (NAVE_HALF + AISLE_X) / 2, VAULT_Y, (HALL_START_Z + AISLE_END_Z) / 2]} rotation={[Math.PI / 2, 0, 0]} material={materials.wall}>
@@ -299,9 +317,10 @@ export default function Arches({ lite, reducedMotion }: Props) {
       ))}
       <points frustumCulled={false} key={`motes-${moteCount}`}>
         <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[motes, 3]} />
+          <bufferAttribute attach="attributes-position" args={[motes.positions, 3]} />
+          <bufferAttribute attach="attributes-color" args={[motes.colours, 3]} />
         </bufferGeometry>
-        <pointsMaterial map={materials.mote} alphaTest={0.01} color={palette.gold} size={0.11} sizeAttenuation transparent opacity={0.85} depthWrite={false} blending={AdditiveBlending} fog={false} />
+        <pointsMaterial map={materials.mote} alphaTest={0.01} vertexColors size={0.11} sizeAttenuation transparent opacity={0.85} depthWrite={false} blending={AdditiveBlending} fog={false} />
       </points>
 
       {/* Floor: inlaid marble (narthex, nave and aisles), a gold line down the nave to the lift */}
@@ -349,10 +368,10 @@ export default function Arches({ lite, reducedMotion }: Props) {
       ))}
 
     </group>
-      {/* Soft fill: ivory from above, lavender bounce from below; a warm lamp in the nave.
-          Outside the group: dimmed, never hidden (see the note at the top of the file). */}
-      <hemisphereLight ref={fill} args={[palette.ivory, palette.lavender, 0]} />
-      {!lite && <pointLight ref={lamp} position={[0, 4, -9]} color={palette.ivory} intensity={0} distance={14} decay={2} />}
+      {/* Soft fill: cold daylight from above, a cold lavender bounce from below; a lamp in the
+          nave. Outside the group: dimmed, never hidden (see the note at the top of the file). */}
+      <hemisphereLight ref={fill} args={[COLD_LIGHT, BOUNCE, 0]} />
+      {!lite && <pointLight ref={lamp} position={[0, 4, -9]} color={COLD_LIGHT} intensity={0} distance={14} decay={2} />}
     </>
   );
 }

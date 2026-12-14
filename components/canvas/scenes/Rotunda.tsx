@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Instance, Instances } from "@react-three/drei";
-import { BackSide, Color, DoubleSide, LatheGeometry, MeshStandardMaterial, Path, Shape, ShapeGeometry, Vector2, type Group, type Mesh, type PointLight } from "three";
+import { BackSide, Color, DoubleSide, LatheGeometry, MeshBasicMaterial, MeshStandardMaterial, Path, Shape, ShapeGeometry, Vector2, type Group, type Mesh, type PointLight } from "three";
 import { medallion } from "@/lib/medallion";
 import { palette } from "@/lib/palette";
 import { journey } from "@/lib/scroll";
@@ -28,7 +28,10 @@ import {
   VAULT_Y,
   rotundaRing,
 } from "../layout";
-import { makeFloorTexture, makeLiftTexture, makeReliefTexture } from "./textures";
+import { COLD_LIGHT, COLD_STONE, FROST, coldWall } from "./cold";
+import { makeFloorTexture, makeFrostGlassTexture, makeLiftTexture, makeReliefTexture, makeRisingFrostTexture } from "./textures";
+
+const GOLD = new Color(palette.gold);
 
 // The rotunda at the crossing (docs/vision.md §19): a big round hall where the nave arrives.
 // In its centre the great lift, massive and carved as if giants once used it, sunk in a pit and
@@ -36,6 +39,8 @@ import { makeFloorTexture, makeLiftTexture, makeReliefTexture } from "./textures
 // wall; guardian statues stand in the ring (stand-ins until the real colossi are made as 3D
 // assets); and just past the lift rises a giant throne on a stepped dais, the grand viewing
 // area, empty, waiting. Above the rotunda's roof the lantern tower continues (Arches.tsx).
+// Frozen like the rest of the cathedral (docs/vision.md §20): cold light everywhere, until you
+// raise the medallion and the light on the lift warms to gold.
 
 const GALLERY_INNER = 7.4;
 // The ground colonnade, the statues and the throne stand where layout.ts says (free roam walks
@@ -100,10 +105,13 @@ export default function Rotunda({ lite }: { lite: boolean }) {
     relief.repeat.set(3, 1);
     const liftTop = makeLiftTexture();
     return {
-      stone: new MeshStandardMaterial({ color: palette.ivory, roughness: 0.7, metalness: 0.02 }),
-      fluted: new MeshStandardMaterial({ color: palette.ivory, roughness: 0.6, metalness: 0.02, flatShading: true }),
-      wall: new MeshStandardMaterial({ color: new Color(palette.ivory).lerp(new Color(palette.lavender), 0.18), roughness: 0.85, side: DoubleSide }),
-      aged: new MeshStandardMaterial({ color: new Color(palette.ivory).lerp(new Color(palette.lavender), 0.35), roughness: 0.9 }),
+      // The round wall, frost creeping up it from the floor.
+      frostWall: new MeshStandardMaterial({ color: coldWall(0.18), roughness: 0.85, side: DoubleSide, emissive: FROST, emissiveIntensity: 0.55, emissiveMap: makeRisingFrostTexture(12) }),
+      stone: new MeshStandardMaterial({ color: COLD_STONE, roughness: 0.7, metalness: 0.02 }),
+      // Frost climbs the lower shafts, glowing faintly where they're in shade.
+      fluted: new MeshStandardMaterial({ color: COLD_STONE, roughness: 0.6, metalness: 0.02, flatShading: true, emissive: FROST, emissiveIntensity: 0.5, emissiveMap: makeRisingFrostTexture(1.5) }),
+      wall: new MeshStandardMaterial({ color: coldWall(0.18), roughness: 0.85, side: DoubleSide }),
+      aged: new MeshStandardMaterial({ color: coldWall(0.35), roughness: 0.9 }),
       gold: new MeshStandardMaterial({ color: palette.gold, roughness: 0.35, metalness: 0.35, emissive: new Color(palette.gold), emissiveIntensity: 0.18 }),
       // Deep, muted violet (velvet), not a flat bright purple.
       violet: new MeshStandardMaterial({ color: new Color(palette.violet).lerp(new Color(palette.navy), 0.6).lerp(new Color(palette.crimsonViolet), 0.2), roughness: 0.85 }),
@@ -112,13 +120,15 @@ export default function Rotunda({ lite }: { lite: boolean }) {
       // The lift's top: the compass inlay, which lights up as the medallion is raised.
       liftTop: new MeshStandardMaterial({ map: liftTop, roughness: 0.4, metalness: 0.1, emissive: new Color(palette.gold), emissiveIntensity: 0, emissiveMap: liftTop }),
       pit: new MeshStandardMaterial({ color: new Color(palette.navy).lerp(new Color(palette.ink), 0.4), roughness: 1, side: BackSide }),
-      window: new MeshStandardMaterial({ color: palette.ivory, emissive: new Color(palette.ivory), emissiveIntensity: 1, toneMapped: false }),
+      // Frosted glass, lit from outside by cold daylight (unlit: it is the light).
+      window: new MeshBasicMaterial({ map: makeFrostGlassTexture(), toneMapped: false }),
     };
   }, []);
   useEffect(
     () => () => {
       Object.values(materials).forEach((m) => {
         m.map?.dispose();
+        if (m instanceof MeshStandardMaterial) m.emissiveMap?.dispose();
         m.dispose();
       });
       statue.robe.dispose();
@@ -154,9 +164,12 @@ export default function Rotunda({ lite }: { lite: boolean }) {
     // pull-offs before each project, which swing the camera down and out to the side).
     // While a sub-page is open the camera flies elsewhere: the lift stays where it was.
     if (lift.current && view.t === 0) lift.current.position.y = Math.max(FLOOR_Y, state.camera.position.y + FLOOR_Y);
-    // The inlay answers the medallion: it glows as you raise it, and stays lit once registered.
+    // The inlay answers the medallion: it glows as you raise it, and stays lit once registered;
+    // the cold light on the lift warms to gold with it (the only warmth in the hall).
+    const warmth = medallion.raised ? 1 : medallion.progress;
     const top = liftTop.current?.material as MeshStandardMaterial | undefined;
     if (top) top.emissiveIntensity = medallion.raised ? 0.55 : medallion.progress * 0.6;
+    liftLamp.current?.color.lerpColors(COLD_LIGHT, GOLD, warmth);
   });
 
   const lowerWallHeight = VAULT_Y + NAVE_HALF - FLOOR_Y;
@@ -217,7 +230,7 @@ export default function Rotunda({ lite }: { lite: boolean }) {
       </Instances>
 
       {/* The round wall: open toward the nave below the vault's crown, closed above */}
-      <mesh position={[0, FLOOR_Y + lowerWallHeight / 2, CROSSING_Z]} material={materials.wall}>
+      <mesh position={[0, FLOOR_Y + lowerWallHeight / 2, CROSSING_Z]} material={materials.frostWall}>
         <cylinderGeometry args={[ROTUNDA_R, ROTUNDA_R, lowerWallHeight, 96, 1, true, OPENING, Math.PI * 2 - OPENING * 2]} />
       </mesh>
       <mesh position={[0, (VAULT_Y + NAVE_HALF + ROTUNDA_TOP) / 2, CROSSING_Z]} material={materials.wall}>
@@ -372,9 +385,9 @@ export default function Rotunda({ lite }: { lite: boolean }) {
 
     </group>
       {/* Outside the group: dimmed, never hidden (see the note at the top of the file).
-          Light on the throne, and warm light pooled on the lift. */}
-      <pointLight ref={throneLamp} position={[0, FLOOR_Y + 6, THRONE_Z + 2.5]} color={palette.gold} intensity={0} distance={12} decay={2} />
-      <pointLight ref={liftLamp} position={[0, 6, CROSSING_Z]} color={palette.gold} intensity={0} distance={18} decay={2} />
+          Light on the throne, and on the lift (cold until the medallion warms it). */}
+      <pointLight ref={throneLamp} position={[0, FLOOR_Y + 6, THRONE_Z + 2.5]} color={COLD_LIGHT} intensity={0} distance={12} decay={2} />
+      <pointLight ref={liftLamp} position={[0, 6, CROSSING_Z]} color={COLD_LIGHT} intensity={0} distance={18} decay={2} />
     </>
   );
 }

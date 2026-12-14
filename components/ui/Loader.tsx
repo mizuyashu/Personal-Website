@@ -3,15 +3,19 @@
 import { useRef, useState } from "react";
 import { ui } from "@/content/site";
 import { gsap, useGSAP } from "@/lib/gsap";
-import { markLoaderDone, whenWorldReady } from "@/lib/loading";
+import { loader, markLoaderDone, whenWorldReady } from "@/lib/loading";
 import { useReducedMotion } from "@/lib/motion";
 import CompassStar from "./CompassStar";
 import styles from "./Loader.module.css";
 
-const FALLBACK_MS = 6000;
+// Leave anyway after this long on screen. A world that fails says so itself (WorldLoader.tsx), so
+// this is for one that is very slow, or never comes. A tab opened in the background doesn't count:
+// nothing starts there until it is looked at.
+const FALLBACK_MS = 12000;
+const TICK_MS = 500;
 
-// 000% → 100% loader over the void. Counts while fonts load and the 3D world starts,
-// then fades away. Scrolling is locked until it's gone.
+// 000% → 100% loader over the void. Counts while fonts load and the 3D world starts, then fades
+// away. The page can't be scrolled until it begins to fade.
 // TODO(content): the loader image is open (vision §16 Q9: blooming rose or small bonfire); compass star for now.
 export default function Loader() {
   const [done, setDone] = useState(false);
@@ -23,6 +27,18 @@ export default function Loader() {
     () => {
       const html = document.documentElement;
       html.style.overflow = "hidden";
+      loader.covering = true;
+      // The page's own controls scroll by script (lib/wheel.ts, GameControls.tsx), which "overflow"
+      // doesn't stop: one flick of the wheel under the loader skipped the whole void (2026-12-14).
+      const keepFromPage = (event: Event) => event.stopImmediatePropagation();
+      window.addEventListener("wheel", keepFromPage, { capture: true, passive: true });
+      window.addEventListener("keydown", keepFromPage, { capture: true });
+      const open = () => {
+        html.style.overflow = "";
+        loader.covering = false;
+        window.removeEventListener("wheel", keepFromPage, { capture: true });
+        window.removeEventListener("keydown", keepFromPage, { capture: true });
+      };
       let alive = true;
       let finished = false;
       const counter = { value: 0 };
@@ -36,23 +52,28 @@ export default function Loader() {
         finished = true;
         crawl.kill();
         gsap
-          .timeline({
-            onComplete: () => {
-              html.style.overflow = "";
-              setDone(true);
+          .timeline({ onComplete: () => setDone(true) })
+          .to(counter, { value: 100, duration: reducedMotion ? 0 : 0.5, ease: "power2.out", onUpdate: render })
+          .call(
+            () => {
+              open();
               markLoaderDone();
             },
-          })
-          .to(counter, { value: 100, duration: reducedMotion ? 0 : 0.5, ease: "power2.out", onUpdate: render })
-          .to(root.current, { autoAlpha: 0, duration: reducedMotion ? 0.2 : 0.9, ease: "power2.inOut" }, "+=0.15");
+            undefined,
+            "+=0.15",
+          )
+          .to(root.current, { autoAlpha: 0, duration: reducedMotion ? 0.2 : 0.9, ease: "power2.inOut" });
       };
 
       Promise.all([document.fonts.ready, whenWorldReady()]).then(finish);
-      const fallback = window.setTimeout(finish, FALLBACK_MS);
+      let waited = 0;
+      const clock = window.setInterval(() => {
+        if (!document.hidden && (waited += TICK_MS) >= FALLBACK_MS) finish();
+      }, TICK_MS);
       return () => {
         alive = false;
-        window.clearTimeout(fallback);
-        html.style.overflow = "";
+        window.clearInterval(clock);
+        open();
       };
     },
     { scope: root },

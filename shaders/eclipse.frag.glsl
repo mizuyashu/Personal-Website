@@ -71,7 +71,7 @@ void main() {
   ray *= 0.25 + 0.75 * noise(vec2(k * 7.0, uTime * 0.6)); // rays flicker on and off
   ray *= 0.15 + 0.85 * life;
 
-  // Faint crimson haze around it.
+  // Faint cold haze around it.
   float haze = exp(-outside * 6.0) * step(R, d) * 0.35 * (0.5 + 0.5 * life);
 
   vec3 glow = mix(uCorona, uHot, clamp(corona * 0.6 + uKindle, 0.0, 1.0));

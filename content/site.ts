@@ -1,5 +1,7 @@
 // Site-wide copy. Name-mark words and epithet are open (docs/vision.md §16 Q3).
 export const site = {
+  /** The live address. Search engines and link previews are told this one, wherever the site runs. */
+  url: "https://mizueng.ca",
   // TODO(content): final name-mark words.
   name: "Michael",
   // TODO(content): the small line above the name (two-tier name mark). "Eminence" is a candidate word.

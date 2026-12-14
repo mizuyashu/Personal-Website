@@ -6,6 +6,7 @@ import { controls } from "@/content/site";
 import { ScrollSmoother } from "@/lib/gsap";
 import { useReducedMotion } from "@/lib/motion";
 import { blockedByGate, endHold, gateY, interruptRide, medallion, startHold } from "@/lib/medallion";
+import { loader } from "@/lib/loading";
 import { roam } from "@/lib/roam";
 import { journey, scrollToChapter } from "@/lib/scroll";
 import styles from "./GameControls.module.css";
@@ -112,8 +113,9 @@ export default function GameControls() {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const pad = Array.from(navigator.getGamepads?.() ?? []).find(Boolean);
-      // Free roam has its own pad handling (RoamHud); keep polling, do nothing here.
-      if (pad && roam.active) {
+      // Free roam has its own pad handling (RoamHud), and nothing moves under the loader: keep
+      // polling, do nothing here.
+      if (pad && (roam.active || loader.covering)) {
         frame = requestAnimationFrame(poll);
         return;
       }

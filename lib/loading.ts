@@ -1,6 +1,7 @@
 "use client";
 
-// Tells the loader when the 3D world has started. Later chapters can add asset progress here.
+// Tells the loader when the 3D world is ready: started, and every shader compiled once
+// (components/canvas/WarmUp.tsx). Asset progress (the 3D models, when they come) belongs here too.
 let worldReady = false;
 const waiting = new Set<() => void>();
 
@@ -11,7 +12,14 @@ export function markWorldReady() {
   waiting.clear();
 }
 
-// The loader is gone and the page can scroll (it locks scrolling while it shows).
+/**
+ * Is the loader hiding the whole page? It sets this itself; a page without one (a sub-page opened
+ * directly, the 404) never does. The canvas reads it every frame (WarmUp.tsx), and so does the
+ * gamepad (GameControls.tsx).
+ */
+export const loader = { covering: false };
+
+// The loader has begun to open and the page can scroll (it locks scrolling while it covers it).
 let loaderDone = false;
 const afterLoader = new Set<() => void>();
 

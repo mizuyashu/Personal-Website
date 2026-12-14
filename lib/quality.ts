@@ -14,6 +14,8 @@ const STORAGE_KEY = "quality";
 const SERVER_STATE: QualityState = { quality: "full", mode: "auto" };
 
 let state: QualityState | null = null;
+/** The visitor's own choice, kept here too: with storage blocked it still holds for this visit. */
+let choice: Quality | null = null;
 let autoSteppedDown = false;
 const listeners = new Set<() => void>();
 
@@ -40,8 +42,8 @@ function isPhone() {
 }
 
 function compute(): QualityState {
-  const saved = readSaved();
-  if (saved) return { quality: saved, mode: "manual" };
+  choice ??= readSaved();
+  if (choice) return { quality: choice, mode: "manual" };
   return { quality: autoSteppedDown || isPhone() ? "lite" : "full", mode: "auto" };
 }
 
@@ -68,12 +70,14 @@ export function useQuality(): QualityState {
 
 /** Manual choice from the corner menu. */
 export function setQuality(quality: Quality) {
+  choice = quality;
   save(quality);
   emit();
 }
 
 /** Back to automatic. */
 export function setAutoQuality() {
+  choice = null;
   save(null);
   emit();
 }

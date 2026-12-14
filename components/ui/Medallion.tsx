@@ -78,7 +78,8 @@ export default function Medallion() {
       lastInput = performance.now();
       const y = e.touches[0]?.clientY ?? touchY;
       const dy = touchY - y; // finger up = scroll down
-      if (dy > 0 && blockedByGate(currentScrollY() + dy)) e.preventDefault();
+      // (Once a swipe is scrolling the browser won't let it be cancelled; stopAtGate catches that one.)
+      if (e.cancelable && dy > 0 && blockedByGate(currentScrollY() + dy)) e.preventDefault();
     };
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;

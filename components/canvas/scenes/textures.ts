@@ -1,58 +1,124 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
-import { palette } from "@/lib/palette";
+import { CanvasTexture, RepeatWrapping, SRGBColorSpace, Texture } from "three";
+import { mixStyle, palette } from "@/lib/palette";
 import { seededRandom } from "../layout";
+import { drawFrost, type FrostOrder } from "./frost";
 
-// Generated canvas textures shared by the cathedral scenes (Arches, Rotunda). No image files.
+// Generated textures shared by the scenes (the cathedral, the void's frost). No image files.
 
-export /** One marble floor tile (repeats): ivory with a lavender diagonal inlay and gold studs. */
-function makeFloorTexture() {
-  const size = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = palette.ivory;
-  ctx.fillRect(0, 0, size, size);
-  // Faint veining.
-  const random = seededRandom(5);
-  ctx.strokeStyle = "rgba(185, 180, 232, 0.18)";
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 7; i++) {
-    ctx.beginPath();
-    let x = random() * size;
-    let y = random() * size;
-    ctx.moveTo(x, y);
-    for (let k = 0; k < 6; k++) {
-      x += (random() - 0.3) * 60;
-      y += (random() - 0.5) * 60;
-      ctx.lineTo(x, y);
+// The frost's pictures (frost.ts) come from a worker, a thread beside the page: drawn on the
+// page's own, they froze the loader for up to three seconds on a slow computer (2026-12-14).
+type Waiting = { order: FrostOrder; arrived: (image: ImageData) => void };
+const waiting = new Map<number, Waiting>();
+let worker: Worker | null = null;
+let orders = 0;
+
+/** Is any frost (or this picture of it) still being drawn? The warm-up waits for it (WarmUp.tsx). */
+export function frostIsComing(picture?: FrostOrder["picture"]) {
+  return [...waiting.values()].some(({ order }) => !picture || order.picture === picture);
+}
+
+function orderFrost(order: FrostOrder) {
+  return new Promise<ImageData>((arrived) => {
+    const id = ++orders;
+    waiting.set(id, { order, arrived });
+    // Safari before 16.4 can't draw in a worker.
+    if (typeof OffscreenCanvas === "undefined") return drawHere();
+    if (!worker) {
+      worker = new Worker(new URL("./frost.worker.ts", import.meta.url), { type: "module" });
+      worker.onmessage = ({ data }: MessageEvent<{ id: number; image: ImageData }>) => deliver(data.id, data.image);
+      worker.onerror = (event) => {
+        console.error("The frost's worker failed, so the page draws the frost itself.", event.message ?? "Its file did not load.");
+        drawHere();
+      };
     }
-    ctx.stroke();
-  }
-  // Diamond inlay and tile joints.
-  ctx.strokeStyle = palette.lavender;
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(size / 2, 0);
-  ctx.lineTo(size, size / 2);
-  ctx.lineTo(size / 2, size);
-  ctx.lineTo(0, size / 2);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(11, 10, 10, 0.12)";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(0, 0, size, size);
-  ctx.fillStyle = palette.gold;
-  for (const [x, y] of [[0, 0], [size, 0], [0, size], [size, size], [size / 2, size / 2]]) {
-    ctx.beginPath();
-    ctx.arc(x, y, 9, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.anisotropy = 8;
+    worker.postMessage({ id, order });
+  });
+}
+
+function deliver(id: number, image: ImageData) {
+  waiting.get(id)?.arrived(image);
+  waiting.delete(id);
+  // Nothing left to draw: let the worker go (a new screen shape or quality starts another).
+  if (!waiting.size) stopWorker();
+}
+
+function stopWorker() {
+  worker?.terminate();
+  worker = null;
+}
+
+/** Draw what is waiting on the page's own thread, as slow as that is. */
+function drawHere() {
+  stopWorker();
+  for (const [id, { order }] of [...waiting]) deliver(id, drawFrost(order, pageCanvas));
+}
+
+function pageCanvas(width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas.getContext("2d", { willReadFrequently: true })!; // see frost.worker.ts
+}
+
+/** The void's frost (scenes/Void.tsx), drawn at the screen's shape so the crystals keep their angles. */
+export async function makeFrostTexture(aspect: number, longSide: number) {
+  const width = Math.round(aspect >= 1 ? longSide : longSide * aspect);
+  const height = Math.round(aspect >= 1 ? longSide / aspect : longSide);
+  const texture = new Texture(await orderFrost({ picture: "void", width, height, density: longSide >= 1000 ? 1 : 0.75 }));
+  texture.needsUpdate = true;
   return texture;
 }
+
+/**
+ * One of the cathedral's frost pictures: drawn the first time it is asked for, and shared. Each
+ * call gives another texture of it. They can go on their materials at once, but they stay empty
+ * until the picture arrives (behind the loader), and then go to the graphics card as one.
+ */
+function frostPicture(picture: "wall" | "glass" | "floor", look: (texture: Texture) => void) {
+  let first: Texture | null = null;
+  let empty: Texture[] | null = [];
+  return () => {
+    if (!first) {
+      const texture = (first = new Texture());
+      texture.colorSpace = SRGBColorSpace;
+      look(texture);
+      orderFrost({ picture }).then((image) => {
+        texture.image = image; // every copy shares it
+        empty?.forEach((copy) => (copy.needsUpdate = true));
+        empty = null;
+      });
+    }
+    const copy = first.clone();
+    if (empty) {
+      copy.version = 0; // (clone marks it for sending, and there is nothing to send yet)
+      empty.push(copy);
+    }
+    return copy;
+  };
+}
+
+const wallFrost = frostPicture("wall", (texture) => {
+  texture.wrapS = RepeatWrapping;
+  texture.anisotropy = 8;
+});
+
+/** Frost creeping up from the floor, for an emissive map, repeated this many times across. */
+export function makeRisingFrostTexture(across: number) {
+  const texture = wallFrost();
+  texture.repeat.set(across, 1);
+  return texture;
+}
+
+/** Frosted glass for the cathedral's windows. */
+export const makeFrostGlassTexture = frostPicture("glass", (texture) => {
+  texture.anisotropy = 4;
+});
+
+/** One marble floor tile, hoarfrost in its joints (repeats both ways). */
+export const makeFloorTexture = frostPicture("floor", (texture) => {
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.anisotropy = 8;
+});
 
 export /** The lift's top face: an 8-point compass star in rings, gold on ivory stone. */
 function makeLiftTexture() {
@@ -126,7 +192,8 @@ export function makeReliefTexture() {
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#e7e0d2";
+  // Worn stone, gone cold (a warm grey before the frost pass, 2026-11-27).
+  ctx.fillStyle = mixStyle("#e7e0d2", palette.lavender, 0.22);
   ctx.fillRect(0, 0, w, h);
   const shade = "rgba(60, 50, 80, 0.35)";
   const light = "rgba(255, 250, 235, 0.8)";

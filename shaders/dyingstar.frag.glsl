@@ -1,4 +1,4 @@
-// One dying star: a dark disc with a thin burning ring (pale ember), or, for the few still
+// One dying star: a dark disc with a thin ring gone pale and cold, or, for the few still
 // alive, a small cold glint of distant starlight that never reaches you.
 uniform vec3 uRing;
 uniform vec3 uCold;

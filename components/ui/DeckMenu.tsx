@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { projectsCopy, type Project } from "@/content/projects";
+import { focusQuietly } from "@/lib/focus";
 import { ScrollSmoother } from "@/lib/gsap";
 import { cssVar } from "@/lib/palette";
 import styles from "./DeckMenu.module.css";
@@ -32,11 +33,12 @@ export default function DeckMenu({ projects, emblems, selected, onChoose, onClos
     const before = document.activeElement as HTMLElement | null;
     const smoother = ScrollSmoother.get();
     smoother?.paused(true);
-    const start = cards.current[selected] ?? cards.current.find(Boolean);
-    start?.focus();
+    // preventScroll (lib/focus.ts): the opener sits in ScrollSmoother's content, and a native
+    // scroll-into-view would jump the page.
+    focusQuietly(cards.current[selected] ?? cards.current.find(Boolean));
     return () => {
       smoother?.paused(false);
-      before?.focus?.();
+      focusQuietly(before);
     };
   }, [selected]);
 
@@ -53,7 +55,7 @@ export default function DeckMenu({ projects, emblems, selected, onChoose, onClos
     if (move !== undefined && order.length) {
       e.preventDefault();
       const next = order[Math.max(0, Math.min(order.length - 1, (current < 0 ? 0 : current) + move))];
-      cards.current[next]?.focus();
+      focusQuietly(cards.current[next]);
     }
   };
 

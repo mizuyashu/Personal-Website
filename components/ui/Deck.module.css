@@ -63,7 +63,7 @@
   font-size: 0.6rem;
   letter-spacing: 0.15em;
   text-transform: uppercase;
-  color: var(--card-frame);
+  color: oklch(from var(--card-frame) min(l, 0.53) c h); /* the frame's colour, dark enough to read: gold is 1.5:1 on ivory */
 }
 
 .open {
@@ -295,6 +295,13 @@
 
   .face {
     transition: filter 0.3s ease;
+  }
+}
+
+/* Fingers: the numbers far enough apart for 44 px each (app/globals.css). */
+@media (pointer: coarse) {
+  .numbers {
+    gap: 0.6rem;
   }
 }
 

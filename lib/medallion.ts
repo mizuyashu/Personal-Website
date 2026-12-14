@@ -104,6 +104,13 @@ function raise() {
   startRide();
 }
 
+/** No lift to wait for (the 3D world didn't start): let visitors scroll on past the gate. */
+export function openGate() {
+  medallion.raised = true;
+  medallion.progress = 1;
+  emit();
+}
+
 function tick() {
   let last = performance.now();
   ticking = true;

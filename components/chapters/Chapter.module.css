@@ -1,6 +1,6 @@
 .chapter {
   position: relative;
-  min-height: calc(var(--chapter-screens, 2) * 100svh);
+  min-height: calc(var(--chapter-screens, 2) * var(--screen));
   padding: 0 1rem;
   color: var(--chapter-fg);
 }

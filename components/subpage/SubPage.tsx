@@ -10,7 +10,7 @@ import HudWindow from "@/components/ui/HudWindow";
 import { ScrollSmoother } from "@/lib/gsap";
 import { useReducedMotion } from "@/lib/motion";
 import { cssVar } from "@/lib/palette";
-import { closeView, openView } from "@/lib/view";
+import { closeView, closeViewIfOpen, openView } from "@/lib/view";
 import { focusQuietly, restoreFocus } from "@/lib/focus";
 import styles from "./SubPage.module.css";
 
@@ -53,6 +53,9 @@ export default function SubPage({ kind, id, mode }: Props) {
     smoother?.paused(true);
     return () => {
       smoother?.paused(false);
+      // Gone without our own close (browser Back, a phone's swipe back): fly home anyway, or the
+      // journey would stay hidden behind an empty sub-page space.
+      closeViewIfOpen({ kind, id }, mode === "page" || reducedMotion);
     };
   }, [kind, id, mode, reducedMotion]);
 

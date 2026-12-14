@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import SubPage from "@/components/subpage/SubPage";
 import { education } from "@/content/education";
-import { site } from "@/content/site";
+import { subPageMetadata } from "@/lib/seo";
 
 // An education year's own page, for direct links and reloads (docs/vision.md §18).
 export function generateStaticParams() {
@@ -11,8 +11,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ year: string }> }): Promise<Metadata> {
   const { year } = await params;
-  const item = education.timeline.find((t) => t.id === year);
-  return { title: item ? `${item.when} · ${site.name}` : site.name };
+  return subPageMetadata(`/education/${year}`);
 }
 
 export default async function YearPage({ params }: { params: Promise<{ year: string }> }) {

@@ -11,7 +11,7 @@
   padding: 0.3rem 0.55rem;
   border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
   border-radius: 2px;
-  background: color-mix(in srgb, var(--ink) 78%, transparent);
+  background: color-mix(in srgb, var(--ink) 84%, transparent);
   color: var(--ivory);
   font-family: var(--font-stem);
   font-size: 0.65rem;
@@ -36,8 +36,9 @@
   color: var(--gold);
 }
 
+/* (Plain ember is too dark to read here.) */
 .fps[data-level="bad"] {
-  color: var(--ember);
+  color: color-mix(in srgb, var(--ember), var(--ivory) 45%);
 }
 
 .unit,
@@ -57,6 +58,21 @@
   border-radius: 2px;
 }
 
+/* Touch screens have no F key. */
+@media (pointer: coarse) {
+  .hint {
+    display: none;
+  }
+}
+
+/* A sub-page's text panel reaches this far across the screen: stay on top of it. (On a small phone
+   held sideways its Back button does too, and that one goes first.) */
+@media (min-width: 700px) {
+  :global(body[data-subpage]) .meter {
+    z-index: 41;
+  }
+}
+
 /* Phones: top left, so it doesn't cover the Menu button. */
 @media (max-width: 600px) {
   .meter {
@@ -67,5 +83,13 @@
 
   .fps {
     font-size: 0.7rem;
+  }
+}
+
+/* The smallest phones: clear of the Menu button. */
+@media (max-width: 350px) {
+  .meter {
+    gap: 0.15rem;
+    letter-spacing: 0;
   }
 }

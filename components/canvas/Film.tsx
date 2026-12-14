@@ -3,7 +3,7 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Bloom, ChromaticAberration, EffectComposer } from "@react-three/postprocessing";
-import { BlendFunction, Effect, type BloomEffect, type ChromaticAberrationEffect } from "postprocessing";
+import { BlendFunction, Effect, type BloomEffect, type ChromaticAberrationEffect, type EffectComposer as Composer } from "postprocessing";
 import { ACESFilmicToneMapping, Color, NoToneMapping, Uniform, Vector2 } from "three";
 import { BONFIRE, kindleSwell } from "@/lib/bonfire";
 import { DESCENT } from "@/lib/embers";
@@ -16,8 +16,8 @@ import filmFrag from "@/shaders/film.frag.glsl";
 // The shader feel (docs/vision.md §19): soft bloom, chromatic fringes, halftone in the shadows,
 // light leaks and grain, for the dark chapters only: the void (until the flash) and chapters
 // IV–V (embers, bonfire, ending). Those scenes are all custom shaders, so the composer (which
-// turns the renderer's tone mapping off while mounted) changes nothing else about them; the
-// cathedral, blueprint and dawn render exactly as before (the composer is unmounted there).
+// turns the renderer's tone mapping off while it draws) changes nothing else about them; the
+// cathedral, blueprint and dawn render exactly as before (the composer is switched off there).
 // Full quality only. Reduced motion: still (no drifting leaks or animated grain).
 //
 // The composer stays mounted for the whole visit and is only switched on and off (2026-11-23):
@@ -57,7 +57,8 @@ type Mood = { bloom: number; fringe: number; leak: number; halftone: number; gra
 /** The look at a journey position. */
 function moodAt(p: number): Mood {
   if (p < 1) {
-    // The void: cold and faint; it swells with each failed kindling; bloom only as the fire catches.
+    // The void: cold and faint, the leaks a winter night's (lavender and sky, docs/vision.md §20);
+    // it swells with each failed kindling; bloom only as the fire catches.
     const kindle = kindleAmount(p);
     const rise = smoothstep(0.3, INTRO.voidEnd, p);
     const burst = clamp01((p - INTRO.voidEnd) / (INTRO.flashPeak - INTRO.voidEnd));
@@ -67,8 +68,8 @@ function moodAt(p: number): Mood {
       leak: 0.035 + kindle * 0.1 + rise * 0.06,
       halftone: 0.55,
       grain: 0.42,
-      a: palette.crimsonViolet,
-      b: palette.ember,
+      a: palette.lavender,
+      b: palette.sky,
     };
   }
   if (p < 4) {
@@ -83,6 +84,8 @@ function moodAt(p: number): Mood {
 }
 
 function FilmPasses({ reducedMotion, enabled }: { reducedMotion: boolean; enabled: boolean }) {
+  const composer = useRef<Composer>(null);
+  const started = useRef(false);
   const film = useRef<FilmEffect>(null);
   const bloom = useRef<BloomEffect>(null);
   const fringe = useRef<ChromaticAberrationEffect>(null);
@@ -92,6 +95,23 @@ function FilmPasses({ reducedMotion, enabled }: { reducedMotion: boolean; enable
   useFrame(({ gl }) => {
     gl.toneMapping = enabled ? NoToneMapping : ACESFilmicToneMapping;
   }, -20);
+
+  // Its own shaders are built the first time it draws. At the top of the journey that is behind the
+  // loader; for a visitor who picks Full in the cathedral it was the descent's white flash. So if it
+  // starts switched off it draws one empty picture at once, and the frame's own picture covers that.
+  useFrame(({ gl, scene }, delta) => {
+    // (The composer and its passes arrive a moment after this mounts.)
+    if (started.current || !composer.current || composer.current.passes.length < 2) return;
+    started.current = true;
+    if (enabled) return;
+    const { visible } = scene;
+    const { toneMapping } = gl;
+    scene.visible = false;
+    gl.toneMapping = NoToneMapping;
+    composer.current.render(delta);
+    scene.visible = visible;
+    gl.toneMapping = toneMapping;
+  }, -15);
 
   useFrame((_, delta) => {
     if (!enabled) return;
@@ -109,7 +129,7 @@ function FilmPasses({ reducedMotion, enabled }: { reducedMotion: boolean; enable
   });
 
   return (
-    <EffectComposer enabled={enabled} multisampling={0} enableNormalPass={false}>
+    <EffectComposer ref={composer} enabled={enabled} multisampling={0} enableNormalPass={false}>
       <Bloom ref={bloom} mipmapBlur intensity={0.5} luminanceThreshold={0.55} luminanceSmoothing={0.25} radius={0.75} />
       <ChromaticAberration ref={fringe} offset={offset} radialModulation modulationOffset={0.25} />
       <Film ref={film} />

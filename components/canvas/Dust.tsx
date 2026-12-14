@@ -2,11 +2,15 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { CanvasTexture, type Points } from "three";
-import { INTRO } from "@/lib/intro";
+import { CanvasTexture, Color, type Points, type PointsMaterial } from "three";
+import { CORRIDOR } from "@/lib/corridor";
+import { INTRO, smoothstep } from "@/lib/intro";
 import { palette } from "@/lib/palette";
 import { journey } from "@/lib/scroll";
-import { CAMERA_START_Z, CHAPTER_SPACING, SKY_Y, cameraZ, seededRandom } from "./layout";
+import { CAMERA_START_Z, CATHEDRAL_START, CHAPTER_SPACING, SKY_Y, cameraZ, seededRandom } from "./layout";
+import { ICE_GLINT } from "./scenes/cold";
+
+const GOLD = new Color(palette.gold);
 
 type Props = { count: number; chapterCount: number };
 
@@ -25,9 +29,12 @@ function makeDot() {
 }
 
 // Gold dust along the whole route; its count is also the Full/Lite test load.
-// Hidden in the void (which has its own sparse embers) until the flash.
+// Hidden in the void (which has its own snow) until the flash. In the cathedral it turns to
+// diamond dust (ice glinting in the cold air, docs/vision.md §20), and back to gold as the lift
+// climbs into the light.
 export default function Dust({ count, chapterCount }: Props) {
   const points = useRef<Points>(null);
+  const material = useRef<PointsMaterial>(null);
   const dot = useMemo(() => makeDot(), []);
   useEffect(() => () => dot.dispose(), [dot]);
 
@@ -46,7 +53,10 @@ export default function Dust({ count, chapterCount }: Props) {
   }, [count, chapterCount]);
 
   useFrame(() => {
-    if (points.current) points.current.visible = journey.position >= INTRO.flashPeak;
+    const p = journey.position;
+    if (points.current) points.current.visible = p >= INTRO.flashPeak;
+    const cold = smoothstep(CATHEDRAL_START - 0.02, CATHEDRAL_START, p) * (1 - smoothstep(1 + CORRIDOR.liftSurge, 1 + CORRIDOR.arrive, p));
+    material.current?.color.lerpColors(GOLD, ICE_GLINT, cold);
   });
 
   return (
@@ -54,7 +64,7 @@ export default function Dust({ count, chapterCount }: Props) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
-      <pointsMaterial map={dot} alphaTest={0.01} color={palette.gold} size={0.09} sizeAttenuation transparent opacity={0.8} depthWrite={false} />
+      <pointsMaterial ref={material} map={dot} alphaTest={0.01} color={palette.gold} size={0.09} sizeAttenuation transparent opacity={0.8} depthWrite={false} />
     </points>
   );
 }

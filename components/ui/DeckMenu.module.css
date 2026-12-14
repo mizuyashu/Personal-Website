@@ -75,7 +75,17 @@
 .close kbd {
   margin-left: 0.3rem;
   font-family: var(--font-stem);
-  opacity: 0.7;
+}
+
+/* Fingers: the rows far enough apart for 44 px each (app/globals.css). */
+@media (pointer: coarse) {
+  .head {
+    row-gap: 1.2rem;
+  }
+
+  .hint {
+    display: none; /* it is about keys */
+  }
 }
 
 .grid {
@@ -115,6 +125,11 @@
   outline-width: 2px;
 }
 
+.numeral,
+.status {
+  color: oklch(from var(--card-frame) min(l, 0.53) c h); /* the frame's colour, dark enough to read: gold is 1.5:1 on ivory */
+}
+
 .numeral {
   font-family: var(--font-title);
   font-weight: 600;
@@ -150,8 +165,9 @@
 }
 
 .status {
+  align-self: center; /* the card's rows are taller than the text: don't stretch the frame */
   padding: 0.1rem 0.4rem;
-  border: 1px solid currentColor;
+  border: 1px solid var(--card-frame);
 }
 
 .hint {

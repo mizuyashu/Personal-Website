@@ -31,6 +31,11 @@ import { BLUEPRINT_CENTRE, SKYLIGHT_SIZE, seededRandom } from "../layout";
 
 const REVEAL_STYLE: Record<string, "code" | "exploded"> = { website: "code", "summer-build": "exploded" };
 
+/** A project's reveal: its own entry above, else by its format (a new project never gets an empty pull-off). */
+function revealStyle(project: (typeof projects)[number]) {
+  return REVEAL_STYLE[project.id] ?? (project.format === "device" ? "code" : "exploded");
+}
+
 const [CX, PLATE_Y, CZ] = BLUEPRINT_CENTRE;
 const GLYPH_Y = PLATE_Y - 0.08;
 const LANES = 22;
@@ -151,7 +156,7 @@ export default function Reveals({ lite, reducedMotion }: { lite: boolean; reduce
   useFrame((state) => {
     const u = journey.position - 1;
     const reveal = !reducedMotion && u > 0 && u < 1 ? projectReveal(u) : { index: -1, amount: 0, phase: 0 };
-    const style = reveal.index >= 0 ? REVEAL_STYLE[projects[reveal.index].id] : undefined;
+    const style = reveal.index >= 0 ? revealStyle(projects[reveal.index]) : undefined;
 
     if (code.current) {
       code.current.visible = style === "code";

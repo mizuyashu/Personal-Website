@@ -37,7 +37,7 @@ export default function CornerMenu() {
   const autoLabel = `${ui.qualityAuto} (${quality === "full" ? ui.qualityFull : ui.qualityLite})`;
 
   return (
-    <div ref={root} className={`${styles.corner} ${styles.topRight}`}>
+    <div ref={root} data-needs-world className={`${styles.corner} ${styles.topRight}`}>
       <button
           ref={toggle}
           type="button"

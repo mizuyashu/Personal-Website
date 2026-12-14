@@ -28,7 +28,7 @@ export const projectsCopy = {
   /** The deck (Balatro feeling, docs/vision.md §19): at most 3 cards drawn at once. */
   deckLabel: "Project deck",
   deckPile: "Draw a card",
-  deckHint: "Draw a card: keep scrolling, click the deck, or pick a number. All cards: press D.",
+  deckHint: "Draw a card: keep scrolling, press the deck, or pick a number.",
   /** The deck's full menu (components/ui/DeckMenu.tsx). */
   deckMenu: "All cards",
   deckMenuTitle: "The deck",

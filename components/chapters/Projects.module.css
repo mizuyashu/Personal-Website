@@ -5,11 +5,11 @@
 }
 
 .corridor {
-  height: calc(var(--corridor-screens) * 100svh);
+  height: calc(var(--corridor-screens) * var(--screen));
 }
 
 .blueprint {
-  height: calc(var(--blueprint-screens) * 100svh);
+  height: calc(var(--blueprint-screens) * var(--screen));
   display: grid;
   grid-template-rows: var(--blueprint-rows);
   max-width: 64rem;

@@ -5,6 +5,7 @@ import FpsMeter from "@/components/ui/FpsMeter";
 import { Cinzel, Cormorant_Garamond, JetBrains_Mono } from "next/font/google";
 import { site } from "@/content/site";
 import { palette } from "@/lib/palette";
+import { sharedOpenGraph } from "@/lib/seo";
 import "./globals.css";
 
 // Titles and the name mark.
@@ -27,24 +28,18 @@ const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
 });
 
-// Absolute URLs for the share card: Vercel sets the production domain (the custom domain once
-// it's attached); local builds fall back to localhost.
-const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000";
-
 // Icons and the share card are generated from the master symbol: app/icon.svg, app/apple-icon.tsx,
 // app/opengraph-image.tsx (+ twitter-image).
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: new URL(site.url),
   title: site.name,
   description: site.description,
   applicationName: site.name,
   authors: [{ name: site.name }],
   openGraph: {
-    type: "website",
-    siteName: site.name,
+    ...sharedOpenGraph,
     title: `${site.name}: ${site.epithet}`,
     description: site.description,
-    locale: "en_CA",
   },
   twitter: {
     card: "summary_large_image",

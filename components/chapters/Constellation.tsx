@@ -25,9 +25,11 @@ function litStars(linesDrawn: number) {
 
 // Chapter III overlay, fixed over the dawn sky: the skill constellation draws itself line by
 // line as you scroll, and key stars announce themselves in a status window (one at a time).
-// Driven by the master scroll position.
+// The sky lies under the scrolling page, so the record slides over it (text lay on text when it was
+// above); the windows stay on top. Driven by the master scroll position.
 export default function Constellation() {
-  const root = useRef<HTMLDivElement>(null);
+  const sky = useRef<HTMLDivElement>(null);
+  const windows = useRef<HTMLDivElement>(null);
   const lines = useRef<(SVGLineElement | null)[]>([]);
   const [drawn, setDrawn] = useState(0);
   const reducedMotion = useReducedMotion();
@@ -35,15 +37,16 @@ export default function Constellation() {
   useEffect(
     () =>
       onJourneyPosition((p) => {
-        const el = root.current;
-        if (!el) return;
         const local = p - CHAPTER;
         const shown = smoothstep(DAWN.skyIn - 0.04, DAWN.skyIn + 0.02, local) * (1 - smoothstep(DAWN.skyOut - 0.04, DAWN.skyOut, local));
-        el.style.opacity = shown.toFixed(3);
-        el.style.visibility = shown > 0 ? "visible" : "hidden";
+        for (const el of [sky.current, windows.current]) {
+          if (!el) continue;
+          el.style.opacity = shown.toFixed(3);
+          el.style.visibility = shown > 0 ? "visible" : "hidden";
+        }
 
         // Each line draws in its own slice of the draw window (reduced motion: all at once).
-        const t = reducedMotion ? (local > DAWN.skyIn ? 1 : 0) : smoothstep(DAWN.drawStart, DAWN.drawEnd, local) * edges.length;
+        const t = reducedMotion ? (local > DAWN.skyIn ? edges.length : 0) : smoothstep(DAWN.drawStart, DAWN.drawEnd, local) * edges.length;
         // Swift, like reaching flow (docs/vision.md §17): each line holds still for most of its
         // slice, then whips across in a burst and settles (ease-in, then a clean stop).
         lines.current.forEach((line, i) => {
@@ -68,38 +71,40 @@ export default function Constellation() {
   const complete = drawn >= edges.length;
 
   return (
-    <div ref={root} className={styles.overlay} aria-label={education.constellationLabel}>
-      <svg className={styles.sky} viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet" role="img" aria-label={education.constellationLabel}>
-        {edges.map(([a, b], i) => (
-          <line
-            key={`${a}-${b}`}
-            ref={(l) => {
-              lines.current[i] = l;
-            }}
-            x1={skills[a].x}
-            y1={skills[a].y}
-            x2={skills[b].x}
-            y2={skills[b].y}
-            pathLength={1}
-            className={styles.line}
-          />
-        ))}
-        {skills.map((s, i) => (
-          <g key={s.name} className={styles.star} data-lit={lit.has(i)}>
-            <path d={`M${s.x} ${s.y - 2.2} L${s.x + 0.6} ${s.y - 0.6} L${s.x + 2.2} ${s.y} L${s.x + 0.6} ${s.y + 0.6} L${s.x} ${s.y + 2.2} L${s.x - 0.6} ${s.y + 0.6} L${s.x - 2.2} ${s.y} L${s.x - 0.6} ${s.y - 0.6} Z`} />
-            <text x={s.x} y={s.y + 5.2} textAnchor="middle">
-              {s.name}
-            </text>
-          </g>
-        ))}
-      </svg>
-      <div className={styles.status}>
+    <>
+      <div ref={sky} className={styles.overlay}>
+        <svg className={styles.sky} viewBox="0 0 100 60" preserveAspectRatio="xMidYMid meet" role="img" aria-label={education.constellationLabel}>
+          {edges.map(([a, b], i) => (
+            <line
+              key={`${a}-${b}`}
+              ref={(l) => {
+                lines.current[i] = l;
+              }}
+              x1={skills[a].x}
+              y1={skills[a].y}
+              x2={skills[b].x}
+              y2={skills[b].y}
+              pathLength={1}
+              className={styles.line}
+            />
+          ))}
+          {skills.map((s, i) => (
+            <g key={s.name} className={styles.star} data-lit={lit.has(i)}>
+              <path d={`M${s.x} ${s.y - 2.2} L${s.x + 0.6} ${s.y - 0.6} L${s.x + 2.2} ${s.y} L${s.x + 0.6} ${s.y + 0.6} L${s.x} ${s.y + 2.2} L${s.x - 0.6} ${s.y + 0.6} L${s.x - 2.2} ${s.y} L${s.x - 0.6} ${s.y - 0.6} Z`} />
+              <text x={s.x} y={s.y + 5.2} textAnchor="middle">
+                {s.name}
+              </text>
+            </g>
+          ))}
+        </svg>
+      </div>
+      <div ref={windows} className={styles.status}>
         {complete ? (
           <StatusWindow key="own" label={education.ownStar.label} text={education.ownStar.text} />
         ) : (
           newest.map((i) => <StatusWindow key={i} label={education.unlocked} text={skills[i].name} />)
         )}
       </div>
-    </div>
+    </>
   );
 }

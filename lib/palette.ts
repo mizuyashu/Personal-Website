@@ -21,3 +21,15 @@ export type PaletteName = keyof typeof palette;
 export function cssVar(name: PaletteName) {
   return `var(--${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)})`;
 }
+
+const toLinear = (c: number) => (c < 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toSrgb = (c: number) => (c < 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+
+/** Two hex colours mixed as light mixes (the way three.js does it), as a CSS colour with an optional alpha. */
+export function mixStyle(a: string, b: string, t: number, alpha = 1) {
+  const mixed = [1, 3, 5].map((i) => {
+    const [from, to] = [a, b].map((hex) => toLinear(parseInt(hex.slice(i, i + 2), 16) / 255));
+    return Math.round(toSrgb(from + (to - from) * t) * 255);
+  });
+  return `rgba(${mixed.join(", ")}, ${alpha})`;
+}
